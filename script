@@ -1,0 +1,142 @@
+a=1
+
+local drawings=getgenv and getgenv()._drawingUI or _G._drawingUI or {}
+for _,o in ipairs(drawings)do pcall(function()o:Remove()end)end
+if getgenv then getgenv()._drawingUI={} else _G._drawingUI={} end
+drawings=getgenv and getgenv()._drawingUI or _G._drawingUI
+
+local function make(t,p)local d=Drawing.new(t)for k,v in pairs(p)do d[k]=v end;table.insert(drawings,d)return d end
+local function v2(x,y)return Vector2.new(x,y)end
+local function hit(mx,my,x,y,w,h)return mx>=x and mx<=x+w and my>=y and my<=y+h end
+
+local KEY_K=0x4B
+local mouse=game:GetService("Players").LocalPlayer:GetMouse()
+local uiVisible=true
+local dragging=false
+local dx,dy=0,0
+
+local x,y=140,120
+local w,h=600,380
+local leftW=120
+local topH=32
+local contentX=x+leftW
+local contentY=y+topH
+local contentW=w-leftW
+local contentH=h-topH
+
+local bg=make("Square",{Position=v2(x,y),Size=v2(w,h),Color=Color3.fromRGB(18,18,20),Filled=true,Visible=true})
+local border=make("Square",{Position=v2(x,y),Size=v2(w,h),Color=Color3.fromRGB(30,30,35),Filled=false,Visible=true})
+local header=make("Square",{Position=v2(x,y),Size=v2(w,topH),Color=Color3.fromRGB(10,10,12),Filled=true,Visible=true})
+local headerLine=make("Square",{Position=v2(x,y+topH-1),Size=v2(w,1),Color=Color3.fromRGB(40,40,45),Filled=true,Visible=true})
+local title=make("Text",{Text="MatchaHub  //  Murder Mystery 2  //  discord.gg/N52Eq3yqub",Position=v2(x+12,y+9),Color=Color3.fromRGB(120,180,255),Outline=true,Visible=true})
+
+local dot1=make("Circle",{Position=v2(x+w-54,y+16),Radius=6,Filled=true,Color=Color3.fromRGB(255,94,91),Visible=true})
+local dot2=make("Circle",{Position=v2(x+w-34,y+16),Radius=6,Filled=true,Color=Color3.fromRGB(255,189,46),Visible=true})
+local dot3=make("Circle",{Position=v2(x+w-14,y+16),Radius=6,Filled=true,Color=Color3.fromRGB(39,201,63),Visible=true})
+
+local side=make("Square",{Position=v2(x,y+topH),Size=v2(leftW,h-topH),Color=Color3.fromRGB(13,13,15),Filled=true,Visible=true})
+local sideBorder=make("Square",{Position=v2(x+leftW-1,y+topH),Size=v2(1,h-topH),Color=Color3.fromRGB(40,40,45),Filled=true,Visible=true})
+
+local tabs={"ESP","ESP Options","Autofarm","Gun Grabber","About","Controls"}
+local activeTab=1
+local tabObjs={}
+for i,name in ipairs(tabs)do
+    local y0=y+topH+(i-1)*46
+    local btn=make("Square",{Position=v2(x+6,y0+6),Size=v2(leftW-12,34),Color=Color3.fromRGB(16,16,18),Filled=true,Visible=true})
+    local hl=make("Square",{Position=v2(x+6,y0+6),Size=v2(4,34),Color=Color3.fromRGB(0,110,255),Filled=true,Visible=i==activeTab})
+    local tx=make("Text",{Text=name,Position=v2(x+18,y0+16),Color=Color3.fromRGB(210,210,215),Outline=false,Visible=true})
+    tabObjs[i]={btn=btn,hl=hl,tx=tx}
+end
+
+local contentBG=make("Square",{Position=v2(contentX,contentY),Size=v2(contentW,contentH),Color=Color3.fromRGB(22,22,25),Filled=true,Visible=true})
+local contentPad=18
+
+local function clearContent(objs)for _,o in ipairs(objs)do pcall(function()o:Remove()end)end end
+local currentContent={}
+
+local function checkRow(label,idx,init)
+    local rowY=contentY+contentPad+(idx-1)*38
+    local txt=make("Text",{Text=label,Position=v2(contentX+contentPad,rowY+10),Color=Color3.fromRGB(230,230,235),Outline=false,Visible=true})
+    local box=make("Square",{Position=v2(contentX+contentW-contentPad-22,rowY+6),Size=v2(20,20),Color=init and Color3.fromRGB(0,122,255)or Color3.fromRGB(55,55,60),Filled=true,Visible=true})
+    local out=make("Square",{Position=v2(contentX+contentW-contentPad-22,rowY+6),Size=v2(20,20),Color=Color3.fromRGB(35,35,40),Filled=false,Visible=true})
+    table.insert(currentContent,txt);table.insert(currentContent,box);table.insert(currentContent,out)
+    return {box=box,rect=out,txt=txt,enabled=init,rx=box.Position.X,ry=box.Position.Y,rw=20,rh=20}
+end
+
+local espChecks={}
+local function renderESP()
+    clearContent(currentContent)currentContent={}
+    espChecks={}
+    table.insert(currentContent,make("Text",{Text="ESP",Position=v2(contentX+contentPad,contentY+8),Color=Color3.fromRGB(120,180,255),Outline=false,Visible=true}))
+    espChecks[1]=checkRow("Innocents ESP",1,false)
+    espChecks[2]=checkRow("Murderer ESP",2,false)
+    espChecks[3]=checkRow("Sheriff ESP",3,false)
+    espChecks[4]=checkRow("Gun ESP",4,false)
+end
+
+local function renderStub(titleText)
+    clearContent(currentContent)currentContent={}
+    table.insert(currentContent,make("Text",{Text=titleText,Position=v2(contentX+contentPad,contentY+8),Color=Color3.fromRGB(120,180,255),Outline=false,Visible=true}))
+    table.insert(currentContent,make("Text",{Text="Coming soon",Position=v2(contentX+contentPad,contentY+42),Color=Color3.fromRGB(200,200,205),Outline=false,Visible=true}))
+end
+
+local function showTab(i)
+    activeTab=i
+    for j,o in ipairs(tabObjs)do o.hl.Visible=(j==i)end
+    if i==1 then renderESP()
+    elseif i==2 then renderStub("ESP Options")
+    elseif i==3 then renderStub("Autofarm")
+    elseif i==4 then renderStub("Gun Grabber")
+    elseif i==5 then renderStub("About")
+    else renderStub("Controls") end
+end
+
+showTab(activeTab)
+
+local function setVisible(b)
+    for _,o in ipairs(drawings)do o.Visible=b end
+end
+
+while true do
+    if iskeypressed(KEY_K)then
+        uiVisible=not uiVisible
+        setVisible(uiVisible)
+        repeat until not iskeypressed(KEY_K)
+    end
+    if uiVisible then
+        local mx,my=mouse.X,mouse.Y
+        if ismouse1pressed()then
+            if hit(mx,my,x,y,w,topH)and not hit(mx,my,x+w-60,y,60,topH)then
+                if not dragging then dragging=true;dx,dy=mx-x,my-y end
+            end
+            if hit(mx,my,x+w-60,y,20,topH)then for _,o in ipairs(drawings)do pcall(function()o:Remove()end)end;break end
+            for i,o in ipairs(tabObjs)do
+                local p=o.btn.Position;local s=o.btn.Size
+                if hit(mx,my,p.X,p.Y,s.X,s.Y)then showTab(i)repeat until not ismouse1pressed()end
+            end
+            if activeTab==1 then
+                for _,c in ipairs(espChecks)do
+                    if hit(mx,my,c.rx,c.ry,c.rw,c.rh)then
+                        c.enabled=not c.enabled
+                        c.box.Color=c.enabled and Color3.fromRGB(0,122,255)or Color3.fromRGB(55,55,60)
+                        repeat until not ismouse1pressed()
+                    end
+                end
+            end
+        else
+            dragging=false
+        end
+        if dragging then
+            x=mx-dx;y=my-dy
+            bg.Position=v2(x,y);border.Position=v2(x,y);bg.Size=v2(w,h);border.Size=v2(w,h)
+            header.Position=v2(x,y);header.Size=v2(w,topH);headerLine.Position=v2(x,y+topH-1);headerLine.Size=v2(w,1)
+            title.Position=v2(x+12,y+9)
+            dot1.Position=v2(x+w-54,y+16);dot2.Position=v2(x+w-34,y+16);dot3.Position=v2(x+w-14,y+16)
+            side.Position=v2(x,y+topH);side.Size=v2(leftW,h-topH);sideBorder.Position=v2(x+leftW-1,y+topH);sideBorder.Size=v2(1,h-topH)
+            for i,o in ipairs(tabObjs)do local y0=y+topH+(i-1)*46;o.btn.Position=v2(x+6,y0+6);o.hl.Position=v2(x+6,y0+6);o.tx.Position=v2(x+18,y0+16)end
+            contentX=x+leftW;contentY=y+topH;contentBG.Position=v2(contentX,contentY);contentBG.Size=v2(contentW,contentH)
+            if activeTab==1 then showTab(1) else showTab(activeTab) end
+            dragging=false
+        end
+    end
+end
